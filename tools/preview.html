@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  Standalone preview of cups-card with fake CUPS Print Server printers and an
+  SP 211 printer application over MQTT
+  (no Home Assistant needed). Open this file in a browser, or capture it:
+    msedge --headless --screenshot=.img/screenshot.png --window-size=1000,1760 --virtual-time-budget=5000 tools/preview.html
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CUPS Card preview</title>
+<style>
+  body { margin: 0; font-family: Roboto, "Segoe UI", system-ui, sans-serif; background: #e9ecef; }
+  .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
+  .theme { padding: 20px; }
+  .light {
+    background: #f4f5f7;
+    --primary-color: #03a9f4; --primary-text-color: #212121; --secondary-text-color: #727272;
+    --card-background-color: #fff; --divider-color: rgba(0,0,0,.12);
+  }
+  .dark {
+    background: #111318;
+    --primary-color: #03a9f4; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --card-background-color: #1c1c1e; --divider-color: rgba(225,225,225,.12);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="theme light" id="light"></div>
+  <div class="theme dark" id="dark"></div>
+</div>
+
+<script>
+  // Minimal stand-ins for the Home Assistant elements the card uses.
+  customElements.define('ha-card', class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' }).innerHTML =
+        '<style>:host{display:block;background:var(--card-background-color);border-radius:12px;' +
+        'border:1px solid var(--divider-color);color:var(--primary-text-color)}</style><slot></slot>';
+    }
+  });
+  window.__mdi = {};
+  customElements.define('ha-icon', class extends HTMLElement {
+    static get observedAttributes() { return ['icon']; }
+    constructor() { super(); this.attachShadow({ mode: 'open' }); }
+    connectedCallback() { this._draw(); }
+    attributeChangedCallback() { this._draw(); }
+    _draw() {
+      const name = (this.getAttribute('icon') || '').replace('mdi:', '');
+      const key = 'mdi' + name.split('-').map((p) => p[0].toUpperCase() + p.slice(1)).join('');
+      this.shadowRoot.innerHTML =
+        '<style>:host{display:inline-flex;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}svg{width:100%;height:100%;fill:currentColor}</style>' +
+        `<svg viewBox="0 0 24 24"><path d="${window.__mdi[key] || ''}"></path></svg>`;
+    }
+  });
+</script>
+<script src="mock-hass.js"></script>
+<script src="../dist/cups-card.js"></script>
+<script type="module">
+  Object.assign(window.__mdi, await import('https://cdn.jsdelivr.net/npm/@mdi/js@7.4.47/+esm'));
+  const hass = createMockHass({ language: 'fr' });
+  // Everything is discovered: printers, servers, plugs, supply sensors.
+  const config = { title: 'Imprimantes', sort: 'severity' };
+  for (const target of ['light', 'dark']) {
+    const card = document.createElement('cups-card');
+    card.setConfig(config);
+    document.getElementById(target).appendChild(card);
+    card.hass = hass;
+    // ?settings in the URL (or the dark copy): show the plug settings and the
+    // SP 211's counters and test pages opened
+    if (target === 'dark' || location.search.includes('settings')) {
+      setTimeout(() => {
+        card.shadowRoot.querySelector('[data-action="settings"]')?.click();
+        card._open.add('dev_sp211');
+        card._open.add('details:dev_sp211');
+        card._refresh();
+      }, 300);
+    }
+  }
+</script>
+</body>
+</html>
